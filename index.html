@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>REZA AI VISION - DETECTOR</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <style>
+        body { margin: 0; background: #000; color: #0f0; font-family: monospace; overflow: hidden; }
+        .container { position: relative; width: 100vw; height: 100vh; }
+        video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+        
+        #ui-layer {
+            position: absolute; z-index: 10; top: 20px; left: 20px;
+            background: rgba(0, 0, 0, 0.7); padding: 10px; border: 1px solid #0f0;
+            pointer-events: none;
+        }
+        .scan-line {
+            position: absolute; width: 100%; height: 2px; background: rgba(0, 255, 0, 0.5);
+            box-shadow: 0 0 10px #0f0; z-index: 5; animation: scan 3s linear infinite;
+        }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="scan-line"></div>
+    
+    <div id="ui-layer">
+        <div>SYSTEM: <span id="status">LOADING AI MODEL...</span></div>
+        <div id="results">OBJECTS: 0</div>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('webcam');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('status');
+    const resultsText = document.getElementById('results');
+
+    let model = undefined;
+
+    // 1. Inisialisasi Kamera
+    async function setupCamera() {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+            audio: false
+        });
+        video.srcObject = stream;
+        return new Promise((resolve) => {
+            video.onloadedmetadata = () => resolve(video);
+        });
+    }
+
+    // 2. Load AI Model (Coco-SSD)
+    async function loadModel() {
+        model = await cocoSsd.load();
+        statusText.innerText = "AI ACTIVE - SCANNING";
+        predict();
+    }
+
+    // 3. Deteksi Objek Real-time
+    async function predict() {
+        // AI Mendeteksi gambar dari video
+        const predictions = await model.detect(video);
+        
+        // Bersihkan canvas setiap frame
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        resultsText.innerText = `OBJECTS: ${predictions.length}`;
+
+        predictions.forEach(prediction => {
+            const [x, y, width, height] = prediction.bbox;
+            
+            // Gambar Kotak Target (Hologram Style)
+            ctx.strokeStyle = "#0f0";
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#0f0";
+            ctx.strokeRect(x, y, width, height);
+
+            // Gambar Label AI
+            ctx.fillStyle = "#0f0";
+            ctx.font = "18px monospace";
+            ctx.fillText(
+                `${prediction.class.toUpperCase()} [${Math.round(prediction.score * 100)}%]`, 
+                x, y > 20 ? y - 10 : 20
+            );
+
+            // Garis bidik tengah (Crosshair)
+            ctx.beginPath();
+            ctx.moveTo(x + width/2 - 10, y + height/2);
+            ctx.lineTo(x + width/2 + 10, y + height/2);
+            ctx.moveTo(x + width/2, y + height/2 - 10);
+            ctx.lineTo(x + width/2, y + height/2 + 10);
+            ctx.stroke();
+        });
+
+        // Loop terus menerus
+        window.requestAnimationFrame(predict);
+    }
+
+    // Jalankan Aplikasi
+    setupCamera().then(loadModel);
+</script>
+
+</body>
+</html>
